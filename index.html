@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>AR-селфи с памятником</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+html, body { margin:0; height:100%; background:#000; overflow:hidden; }
+canvas { display:block; width:100vw; height:100vh; object-fit:cover; }
+.controls { position:fixed; right:10px; bottom:10px; display:flex; flex-direction:column; gap:8px; z-index:20; }
+button { padding:10px 14px; font-size:15px; border:0; border-radius:6px; background:#1976d2; color:white; cursor:pointer; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/selfie_segmentation.js"></script>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div class="controls">
+  <button id="switchCamera">Сменить камеру</button>
+  <button id="changeBg">Сменить фон</button>
+  <button id="takePhoto">📸 Сохранить</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// ---------- фон ----------
+const bgPaths = ["bg1.jpg","bg2.jpg"];
+const bgImages = bgPaths.map(src => { const i = new Image(); i.src = src; return i; });
+let currentBg = 0;
+
+// ---------- объект (например, волк/памятник) ----------
+const wolfImg = new Image();
+wolfImg.src = "wolf.png";
+
+// ---------- камера ----------
+let video = null;
+let stream = null;
+let usingFrontCamera = true;
+
+async function setupCamera(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+
+  stream = await navigator.mediaDevices.getUserMedia({
+    video:{width:640,height:480,facingMode:usingFrontCamera?"user":"environment"}
+  });
+
+  if(!video){
+    video = document.createElement('video');
+    video.autoplay = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    await new Promise(r=>video.onloadedmetadata=r);
+  } else {
+    video.srcObject = stream;
+  }
+}
+
+// ---------- кнопки ----------
+document.getElementById('switchCamera').onclick = async () => {
+  usingFrontCamera = !usingFrontCamera;
+  await setupCamera();
+};
+
+document.getElementById('changeBg').onclick = () => currentBg = (currentBg+1)%bgImages.length;
+
+document.getElementById('takePhoto').onclick = () => {
+  const link = document.createElement('a');
+  link.download = "ar_selfie.png";
+  link.href = canvas.toDataURL("image/png");
+  link.click();
+};
+
+// ---------- MediaPipe ----------
+const segmenter = new SelfieSegmentation({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation/${file}`});
+segmenter.setOptions({modelSelection:1});
+
+let maskImage = null;
+segmenter.onResults(results => { maskImage = results.segmentationMask; });
+
+// ---------- главный цикл ----------
+function drawFrame(){
+  requestAnimationFrame(drawFrame);
+  if(!video || !video.videoWidth) return;
+
+  // фон
+  const bg = bgImages[currentBg];
+  if(bg.complete) ctx.drawImage(bg,0,0,canvas.width,canvas.height);
+
+  if(maskImage){
+    const tmp = document.createElement('canvas');
+    tmp.width = video.videoWidth;
+    tmp.height = video.videoHeight;
+    const tctx = tmp.getContext('2d');
+
+    // маска с блюром
+    tctx.filter = "blur(4px)";
+    tctx.drawImage(maskImage,0,0,tmp.width,tmp.height);
+    tctx.globalCompositeOperation = 'source-in';
+    tctx.filter = "none";
+    tctx.drawImage(video,0,0,tmp.width,tmp.height);
+
+    ctx.save();
+    if(usingFrontCamera){
+      ctx.translate(canvas.width,0);
+      ctx.scale(-1,1);
+    }
+
+    ctx.drawImage(tmp,0,0,canvas.width,canvas.height);
+
+    // волк/памятник
+    if(wolfImg.complete) ctx.drawImage(wolfImg, canvas.width*0.6, canvas.height*0.3, 150,150);
+
+    if(usingFrontCamera) ctx.restore();
+  }
+}
+
+// ---------- отправка кадров в MediaPipe ----------
+let lastTime = 0;
+function sendFrame(time){
+  if(video){
+    if(time - lastTime > 100){ // обновляем маску каждые 100 мс (~10 fps)
+      // переключаем модель в зависимости от масштаба
+      if(video.videoWidth && video.videoHeight){
+        const faceRatio = video.videoHeight / canvas.height;
+        if(faceRatio > 0.6){
+          segmenter.setOptions({modelSelection:0}); // ближний план
+        } else {
+          segmenter.setOptions({modelSelection:1}); // дальний план
+        }
+      }
+      segmenter.send({image: video});
+      lastTime = time;
+    }
+  }
+  requestAnimationFrame(sendFrame);
+}
+
+// ---------- запуск ----------
+async function main(){
+  await setupCamera();
+  await segmenter.initialize();
+  sendFrame();
+  drawFrame();
+}
+
+main();
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+cd C:\web https://old-moose-carry.loca.lt/ самый удачный
+cd C:\web_ar2  https://hip-grapes-lick.loca.lt/
+cd C:\web3 https://soft-cities-film.loca.lt/ -
+cd C:\webar_test
+cd C:\web26
+cd C:\web-ar  https://huge-pumas-roll.loca.lt/
+ https://plain-islands-bake.loca.lt/ 3д
+================================
+npx http-server -p 8080
+cd C:\web26
+python3 -m http.server 8000
+http://localhost:8000
+http://localhost:8080
+-----------------------------------------
+npx http-server -p 8080
+ngrok http 8080
+---------------3й вариант---------------------
+lt --port 8080
+=============== килл ==============
+netstat -ano | findstr :8080
+taskkill /PID <PID> /F
+taskkill /IM node.exe /F
+   lt --port 8000
+======================================
+ngrok http 8000
+-----------------------------------------
+npx http-server -p 8080
+lt --port 8080
+wolf.png
